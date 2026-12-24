@@ -2,6 +2,8 @@
 
 [Explore the map](https://v3ai.github.io/model-atlas/) · [Download the catalog](models.csv)
 
+[![Model Atlas map showing language models clustered around their creators](preview.jpg)](https://v3ai.github.io/model-atlas/)
+
 Browse language models by creator and release date. Drag to pan, scroll to zoom and click a bubble to inspect its sources. Search for a model or filter by open weights and ranking availability.
 
 The model catalog updates every day. It includes public releases and documented internal models. Brighter circles show Text Arena rankings. Models without a match use a fixed size.
