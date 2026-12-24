@@ -5,11 +5,13 @@
   catalog.py recent [N]       list the N newest dated entries (default 40)
   catalog.py labs             list creators and their entry counts
   catalog.py add FILE.json    validate and add a list of entries
+  catalog.py params FILE.json fill in missing parameter counts on existing entries
   catalog.py check            verify that index.html and models.csv agree
 
 An entry needs name, lab, date (YYYY-MM-DD) and source (https URL).
 Optional: ctx (tokens), open (true/false), params ("8B"), note, internal (true).
 Set "new_lab": true when the creator is not in the catalog yet.
+The params file is a list of {"lab": ..., "name": ..., "params": "8B"}.
 """
 import datetime, json, re, sys
 from pathlib import Path
@@ -21,6 +23,7 @@ HEADER = ('Model,Creator,Status,Date,Date type,Context (tokens),Parameters,Weigh
           'Text Arena rank,Text Arena rating,Tested configuration')
 TYPES = {'name': str, 'lab': str, 'date': str, 'ctx': int, 'open': bool, 'params': str,
          'source': str, 'note': str, 'internal': bool, 'new_lab': bool}
+SIZE = re.compile(r'(0|[1-9]\d{0,3})(\.\d{1,2})?[KMBT]')
 ORDER = ['name', 'lab', 'date', 'ctx', 'open', 'params', 'source', 'note', 'internal']
 
 
@@ -79,6 +82,8 @@ def problems(entry, data, labs):
         out.append('date must be YYYY-MM-DD')
     if not re.fullmatch(r'https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/\S*)?', entry['source']):
         out.append('source must be an https URL')
+    if entry.get('params') and not SIZE.fullmatch(entry['params']):
+        out.append('params must look like 8B, 1.7B, 350M or 1.2T')
     if entry.get('ctx', 0) < 0:
         out.append('ctx must not be negative')
     if entry['lab'] not in labs:
@@ -90,6 +95,35 @@ def problems(entry, data, labs):
     if any(clean(d['name']) == clean(entry['name']) and clean(d['lab']) == clean(entry['lab']) for d in data):
         out.append('already in the catalog')
     return out
+
+
+def save(page, line, data):
+    text = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    page = page.replace(line, PREFIX + text + ';')
+    month = datetime.datetime.now(datetime.timezone.utc).strftime('%B %Y')
+    page = re.sub(r'The [A-Z][a-z]+ \d{4} snapshot combines', f'The {month} snapshot combines', page)
+    PAGE.write_bytes(page.encode('utf-8'))
+    CSV.write_bytes(to_csv(data).encode('utf-8'))
+
+
+def params(path):
+    page, line, data = load()
+    entries = {(d['lab'], d['name']): d for d in data}
+    changed = failed = 0
+    for item in json.loads(Path(path).read_text('utf-8')):
+        d, size = entries.get((item['lab'], item['name'])), item['params']
+        why = 'not in the catalog' if d is None else 'already has ' + d['params'] if d.get('params') else \
+            '' if SIZE.fullmatch(size) else f'bad size {size}'
+        if why:
+            failed += 1
+            print('REJECTED', item['lab'], '-', item['name'], '-', why)
+            continue
+        d['params'] = size
+        changed += 1
+    if failed:
+        sys.exit('Nothing was written. Fix or remove the rejected entries.')
+    save(page, line, data)
+    print(f'Filled in {changed} parameter counts.')
 
 
 def add(path):
@@ -118,12 +152,7 @@ def add(path):
         sys.exit('Nothing was written. Fix or remove the rejected entries.')
     if not new:
         return print('Nothing to add.')
-    text = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
-    page = page.replace(line, PREFIX + text + ';')
-    month = datetime.datetime.now(datetime.timezone.utc).strftime('%B %Y')
-    page = re.sub(r'The [A-Z][a-z]+ \d{4} snapshot combines', f'The {month} snapshot combines', page)
-    PAGE.write_bytes(page.encode('utf-8'))
-    CSV.write_bytes(to_csv(data).encode('utf-8'))
+    save(page, line, data)
     print(f'Added {len(new)}. The catalog now has {len(data)} entries.')
 
 
@@ -137,6 +166,8 @@ def main():
     command = args[0] if args else ''
     if command == 'add' and len(args) == 2:
         return add(args[1])
+    if command == 'params' and len(args) == 2:
+        return params(args[1])
     data = load()[2]
     if command == 'find' and len(args) > 1:
         term = clean(' '.join(args[1:]))
