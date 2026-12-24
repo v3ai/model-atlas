@@ -80,6 +80,8 @@ i.hollow{width:13px;height:13px;background:#b5a2ff22;border:1.5px dashed #c8baff
 #contextLabel{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #list{padding:22px 26px 86px;background:#0e0f15}
 #list.filtered{padding-top:74px}
+.newhead{font-size:1.25rem;letter-spacing:-.03em;padding:4px 12px 2px}
+.day{font-size:.84rem;font-weight:600;color:var(--purple);padding:24px 12px 8px;border-bottom:1px solid var(--line)}
 .row{display:grid;grid-template-columns:minmax(0,2fr) minmax(120px,1fr) 115px 120px;gap:18px;align-items:center;text-align:left;width:100%;padding:15px 12px;border-bottom:1px solid var(--line);border-radius:0;color:#dddee8;overflow-wrap:anywhere}
 .row span{display:flex;gap:9px;align-items:center;min-width:0}
 .row span:first-child{font-weight:600;color:#f2f2fa}
@@ -183,7 +185,7 @@ article dd{margin-left:12px}
   <button id="home" title="Reset atlas"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><g fill="none" stroke="#fafaff" stroke-width="1.85"><ellipse cx="18" cy="18" rx="17" ry="7" transform="rotate(-44 18 18)"/><ellipse cx="18" cy="18" rx="17" ry="7" transform="rotate(44 18 18)"/></g><circle cx="18" cy="18" r="3.1" fill="#fff"/><circle cx="28.6" cy="8.1" r="4.4" fill="#a996ff" stroke="#101117" stroke-width="1.3"/></svg>Model Atlas</button>
   <div class="searchbox"><span data-i="search"></span><input id="query" aria-label="Search models or creators" type="text" autocomplete="off" placeholder="Search models or creators…" spellcheck="false"><button id="clear" aria-label="Clear search" data-i="close" hidden></button><kbd>/</kbd></div>
   <button id="weights" aria-pressed="false" aria-label="Open weights only" title="Show only models marked as open weights. Closed and unknown entries are hidden."><span>Open weights<span class="long"> only</span></span></button>
-  <nav aria-label="View"><button id="mapBtn" aria-pressed="true" data-i="map" title="Map view">Map</button><button id="listBtn" aria-pressed="false" data-i="list" title="List view">List</button></nav>
+  <nav aria-label="View"><button id="mapBtn" aria-pressed="true" data-i="map" title="Map view">Map</button><button id="listBtn" aria-pressed="false" data-i="list" title="List view">List</button><button id="newBtn" aria-pressed="false" data-i="spark" title="Models released in the last 7 days" aria-label="New models from the last 7 days">New</button></nav>
   <button id="info" title="Reading the clock and sources" aria-label="About and sources" data-i="info"></button>
 </header>
 <div id="scrim" hidden></div>
@@ -221,7 +223,7 @@ article dd{margin-left:12px}
 <p>Read each creator clockwise. Dated releases run from oldest to newest and finish just before the tick at 12 o’clock. Dashed bubbles just past 12 are internal models, ordered by disclosure date. Bubbles with a center dot have no known date and sit together between those two groups.</p>
 <p>Hover or select a bubble to see its date. The map uses release or publication dates where available and listing dates for OpenRouter records. Angular position shows order. The gaps between bubbles don’t represent elapsed time.</p>
 <h3>Exploring the map</h3>
-<p>Drag to pan and scroll or pinch to zoom. Select a creator to isolate its models, or pick a bubble to see the source. Use the legend to show or hide public and internal records. Switch to List for keyboard access and exact names.</p>
+<p>Drag to pan and scroll or pinch to zoom. Select a creator to isolate its models, or pick a bubble to see the source. Use the legend to show or hide public and internal records. Switch to List for keyboard access and exact names, or to New for models released in the last 7 days.</p>
 <p>Each bubble represents one catalog entry. Lines connect entries by creator.</p>
 <p>Turn on <strong>Open weights only</strong> to hide closed weights and entries with unknown weight availability. Click it again to restore them. The filter also applies to the list and CSV download.</p>
 <h3>Sources and limits</h3>
@@ -236,6 +238,7 @@ const board={"date":"2026-12-20","source":"https://alphadtech.com/en/leaderboard
 const license="MIT License\n\nCopyright (c) 2023 LobeHub\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n";
 const $=id=>document.getElementById(id);
 const shapes={
+ spark:'M12 3l2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z',
  menu:'M3 6h18M3 12h18M3 18h18',close:'M6 6l12 12M6 18L18 6',
  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M16 16l5 5',
  list:'M8 6h13M8 12h13M8 18h13M3 6h.4M3 12h.4M3 18h.4',
@@ -276,7 +279,7 @@ const bubbleRadius=d=>d.arena?14-9.5*Math.log(d.arena.rank)/Math.log(board.total
 const arenaLabel=d=>d.arena?'Text Arena #'+d.arena.rank+' · '+d.arena.rating.toFixed(1):'No Text Arena match';
 const status=d=>d.internal?'Internal':'Public',dot=d=>'<i class="'+(d.internal?'hollow':d.date?'':'undated')+'"></i>';
 const dateType=d=>d.internal?'Disclosure':d.source.includes('openrouter.ai/')?'Listed':'Release or publication';
-let selectedLab='',rankedOnly=false,openOnly=false,showPublic=true,showUndated=true,showInternal=true,isList=false,visible=[],matches=[],selected=null;
+let selectedLab='',rankedOnly=false,openOnly=false,showPublic=true,showUndated=true,showInternal=true,isList=false,recentOnly=false,visible=[],matches=[],selected=null;
 let clusters=[],scale=1,base=1,tx=0,ty=0,W=0,H=0;
 const map=$('map'),query=$('query'),screen=map.getContext('2d'),sheet=$('sheet'),ctx=sheet.getContext('2d');
 const mobile=()=>window.innerWidth<=760;
@@ -301,6 +304,11 @@ function choose(l){
 function reset(){
  selectedLab='';rankedOnly=openOnly=false;showPublic=showUndated=showInternal=true;query.value='';$('find').value='';$('labs').scrollTop=0;refresh();
 }
+// Local calendar date seven days ago, so the section stays current on its own.
+function weekAgo(){
+ const d=new Date();d.setDate(d.getDate()-7);
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
 function hasFilters(){
  return !!(rankedOnly||openOnly||query.value.trim()||selectedLab||!showPublic||!showUndated||!showInternal);
 }
@@ -309,11 +317,13 @@ function refresh(){
  clearTimeout(typing);typing=0;
  closeDetail();hideTip();
  const q=query.value.trim(),terms=q.toLowerCase().split(/\s+/).map(clean).filter(Boolean),key=clean(q);
- matches=data.filter(d=>(!rankedOnly||d.arena)&&(!openOnly||d.open===true)&&(d.internal?showInternal:d.date?showPublic:showUndated)&&terms.every(t=>d.search.includes(t)));
+ const since=recentOnly?weekAgo():'';
+ matches=data.filter(d=>(!rankedOnly||d.arena)&&(!openOnly||d.open===true)&&(d.internal?showInternal:d.date?showPublic:showUndated)&&(!recentOnly||!d.internal&&d.date>=since)&&terms.every(t=>d.search.includes(t)));
  if(key){
   const rank=d=>d.key===key?0:d.key.startsWith(key)?1:d.key.includes(key)?2:3;
   matches.sort((a,b)=>rank(a)-rank(b)||a.name.length-b.name.length);
  }
+ if(recentOnly)matches.sort((a,b)=>b.date.localeCompare(a.date));
  visible=selectedLab?matches.filter(d=>d.lab===selectedLab):matches;
  $('clear').hidden=!q;document.querySelector('kbd').hidden=!!q;
  $('pub').setAttribute('aria-pressed',showPublic);$('unknown').setAttribute('aria-pressed',showUndated);$('int').setAttribute('aria-pressed',showInternal);
@@ -326,15 +336,27 @@ function refresh(){
  sidebar();
  $('list').classList.toggle('filtered',filtered);
  $('list').hidden=!isList;$('viewport').hidden=isList;
- $('mapBtn').setAttribute('aria-pressed',!isList);$('listBtn').setAttribute('aria-pressed',isList);
+ $('mapBtn').setAttribute('aria-pressed',!isList);$('listBtn').setAttribute('aria-pressed',isList&&!recentOnly);$('newBtn').setAttribute('aria-pressed',recentOnly);
+ $('legend').hidden=recentOnly;
+ $('empty').querySelector('h2').textContent=recentOnly&&!filtered?'No new models in the last 7 days':'No matching models';$('resetEmpty').hidden=!filtered;
  if(isList)renderList();else renderMap();
 }
 function renderList(){
- $('list').innerHTML=visible.length?'<div class="row heading"><span>Model</span><span>Creator</span><span>Status</span><span>Date</span></div>':'';
+ const heading=(...names)=>'<div class="row heading">'+names.map(n=>'<span>'+n+'</span>').join('')+'</div>';
+ $('list').innerHTML=!visible.length?'':recentOnly?'<h2 class="newhead">New in the last 7 days</h2>'+heading('Model','Creator','Parameters','Weights'):heading('Model','Creator','Status','Date');
  $('list').scrollTop=0;
- let offset=0;
+ let offset=0,day='';
+ function row(d){
+  let before='';
+  if(recentOnly&&d.date!==day){
+   day=d.date;
+   before='<h3 class="day">'+new Date(day+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+'</h3>';
+  }
+  const last=recentOnly?[d.params||'—',d.open==null?'Unknown':d.open?'Open':'Closed']:[status(d),d.date||'—'];
+  return before+'<button class="row" data-id="'+d.id+'"><span>'+dot(d)+esc(d.name)+(d.arena?'<small class="rank" title="Text Arena rank">#'+d.arena.rank+'</small>':'')+'</span><span>'+mark(d.lab)+esc(d.lab)+'</span>'+last.map(v=>'<span>'+esc(v)+'</span>').join('')+'</button>';
+ }
  function more(){
-  $('list').insertAdjacentHTML('beforeend',visible.slice(offset,offset+120).map(d=>'<button class="row" data-id="'+d.id+'"><span>'+dot(d)+esc(d.name)+(d.arena?'<small class="rank" title="Text Arena rank">#'+d.arena.rank+'</small>':'')+'</span><span>'+mark(d.lab)+esc(d.lab)+'</span><span>'+status(d)+'</span><span>'+esc(d.date||'—')+'</span></button>').join(''));
+  $('list').insertAdjacentHTML('beforeend',visible.slice(offset,offset+120).map(row).join(''));
   offset+=120;
  }
  more();$('list').onscroll=function(){if(offset<visible.length&&this.scrollHeight-this.scrollTop-this.clientHeight<600)more()};
@@ -824,8 +846,13 @@ $('menu').onclick=()=>browse(true);
 $('scrim').onclick=$('closeSide').onclick=()=>browse(false);
 $('ranked').onclick=()=>{rankedOnly=!rankedOnly;refresh()};
 $('weights').onclick=()=>{openOnly=!openOnly;refresh()};
-$('mapBtn').onclick=()=>{if(isList){isList=false;refresh()}};
-$('listBtn').onclick=()=>{if(!isList){isList=true;refresh()}};
+function show(list,recent){
+ if(isList===list&&recentOnly===recent)return;
+ isList=list;recentOnly=recent;refresh();
+}
+$('mapBtn').onclick=()=>show(false,false);
+$('listBtn').onclick=()=>show(true,false);
+$('newBtn').onclick=()=>show(true,true);
 $('list').onclick=e=>{const row=e.target.closest('[data-id]');if(row)detail(+row.dataset.id)};
 $('labs').onclick=e=>{const row=e.target.closest('[data-creator]');if(row)choose(row.dataset.creator)};
 $('findLab').onclick=()=>{
@@ -846,7 +873,7 @@ function toggleType(kind){
 }
 for(const kind of ['pub','unknown','int'])$(kind).onclick=()=>toggleType(kind);
 $('reset').onclick=$('resetEmpty').onclick=reset;
-$('home').onclick=()=>{isList=false;reset()};
+$('home').onclick=()=>{isList=recentOnly=false;reset()};
 $('info').onclick=()=>$('about').showModal();
 $('dismiss').onclick=()=>$('about').close();
 $('about').onclick=e=>{if(e.target===$('about')&&e.target.getBoundingClientRect().top>e.clientY)$('about').close()};
