@@ -6,19 +6,22 @@
   catalog.py labs             list creators and their entry counts
   catalog.py add FILE.json    validate and add a list of entries
   catalog.py params FILE.json fill in missing parameter counts on existing entries
-  catalog.py check            verify that index.html and models.csv agree
+  catalog.py build            rewrite the feed, latest page and sitemap (add and params do this too)
+  catalog.py check            verify that index.html and the generated files agree
 
 An entry needs name, lab, date (YYYY-MM-DD) and source (https URL).
 Optional: ctx (tokens), open (true/false), params ("8B"), note, internal (true).
 Set "new_lab": true when the creator is not in the catalog yet.
 The params file is a list of {"lab": ..., "name": ..., "params": "8B"}.
 """
-import datetime, json, re, sys
+import datetime, html, json, re, sys
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE, CSV = ROOT / 'index.html', ROOT / 'models.csv'
 PREFIX = 'const data='
+SITE = 'https://v3ai.github.io/model-atlas/'
 HEADER = ('Model,Creator,Status,Date,Date type,Context (tokens),Parameters,Weights,Source,Notes,'
           'Text Arena rank,Text Arena rating,Tested configuration')
 TYPES = {'name': str, 'lab': str, 'date': str, 'ctx': int, 'open': bool, 'params': str,
@@ -57,6 +60,76 @@ def to_csv(data):
             d.get('params'), weights, d['source'], d.get('note'),
             arena.get('rank'), arena.get('rating'), arena.get('configuration')])))
     return '\r\n'.join(rows)
+
+
+def link(d):
+    """The model's address on the map. Must match address() in index.html."""
+    return SITE + '#' + quote(clean(d['lab']), safe='') + '/' + quote(clean(d['name']), safe='')
+
+
+def facts(d):
+    weights = {None: '', True: 'open weights', False: 'closed weights'}[d.get('open')]
+    context = f"{d['ctx']:,} token context" if d.get('ctx') else ''
+    size = d['params'] + ' parameters' if d.get('params') else ''
+    return ', '.join(x for x in (size, weights, context) if x)
+
+
+def extras(data):
+    """Pages built from the catalog. They depend only on its content, so check can compare them."""
+    e = lambda text: html.escape(str(text))
+    dated = sorted((d for d in data if d.get('date') and not d.get('internal')),
+                   key=lambda d: d['date'], reverse=True)
+    newest = dated[0]['date']
+    since = (datetime.date.fromisoformat(newest) - datetime.timedelta(days=30)).isoformat()
+    recent = [d for d in dated if d['date'] >= since]
+    feed = ['<?xml version="1.0" encoding="utf-8"?>', '<feed xmlns="http://www.w3.org/2005/Atom">',
+            '<title>Model Atlas: new language models</title>', f'<id>{SITE}</id>',
+            f'<link href="{SITE}"/>', f'<link rel="self" href="{SITE}feed.xml"/>',
+            f'<updated>{newest}T00:00:00Z</updated>', '<author><name>Model Atlas</name></author>']
+    for d in recent[:60]:
+        text = '. '.join(x for x in (facts(d), d.get('note', '').rstrip('.')) if x)
+        feed.append(f"<entry><title>{e(d['lab'])}: {e(d['name'])}</title><id>{e(link(d))}</id>"
+                    f"<link href=\"{e(link(d))}\"/><link rel=\"related\" href=\"{e(d['source'])}\"/>"
+                    f"<updated>{d['date']}T00:00:00Z</updated><summary>{e(text)}</summary></entry>")
+    feed.append('</feed>')
+    about = f'{len(recent)} language models released in the 30 days to {newest}, with sizes, weights and sources.'
+    page = ['<!doctype html>', '<html lang="en">', '<head>', '<meta charset="utf-8">',
+            '<meta name="viewport" content="width=device-width,initial-scale=1">',
+            '<title>Latest LLM releases · Model Atlas</title>', f'<meta name="description" content="{about}">',
+            f'<link rel="canonical" href="{SITE}latest.html">',
+            '<link rel="alternate" type="application/atom+xml" title="Model Atlas: new models" href="feed.xml">',
+            '<meta property="og:title" content="Latest LLM releases · Model Atlas">',
+            f'<meta property="og:description" content="{about}">',
+            f'<meta property="og:url" content="{SITE}latest.html">',
+            f'<meta property="og:image" content="{SITE}preview.jpg">',
+            '<meta name="twitter:card" content="summary_large_image">',
+            '<style>body{margin:0 auto;max-width:760px;padding:32px 20px 80px;background:#0e0f15;color:#d9d9e6;'
+            'font:16px/1.55 Inter,system-ui,sans-serif}h1,h3{color:#fff}h2{margin-top:40px;font-size:1rem;'
+            'color:#b5a4ff}h3{margin:22px 0 2px;font-size:1.05rem}p{margin:2px 0}a{color:#b5a4ff}'
+            '.facts{color:#a3a4b5;font-size:.92rem}</style>', '</head>', '<body>', '<h1>Latest LLM releases</h1>',
+            f'<p>{about}</p>', '<p><a href="./">Explore the full map</a> · <a href="feed.xml">Atom feed</a> · '
+            '<a href="models.csv">Full catalog (CSV)</a></p>']
+    day = ''
+    for d in recent:
+        if d['date'] != day:
+            day = d['date']
+            page.append(f'<h2><time datetime="{day}">{day}</time></h2>')
+        page.append(f"<h3>{e(d['name'])}</h3>")
+        page.append(f"<p class=\"facts\">{e(' · '.join(x for x in (d['lab'], facts(d)) if x))}</p>")
+        if d.get('note'):
+            page.append(f"<p>{e(d['note'])}</p>")
+        page.append(f"<p><a href=\"{e(link(d))}\">On the map</a> · <a href=\"{e(d['source'])}\">Source</a></p>")
+    page += ['</body>', '</html>']
+    urls = ''.join(f'<url><loc>{SITE}{name}</loc><lastmod>{newest}</lastmod></url>' for name in ('', 'latest.html'))
+    sitemap = ['<?xml version="1.0" encoding="utf-8"?>',
+               f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>']
+    return {name: '\n'.join(lines) + '\n' for name, lines in
+            (('feed.xml', feed), ('latest.html', page), ('sitemap.xml', sitemap))}
+
+
+def build(data):
+    for name, text in extras(data).items():
+        (ROOT / name).write_bytes(text.encode('utf-8'))
 
 
 def problems(entry, data, labs):
@@ -104,6 +177,7 @@ def save(page, line, data):
     page = re.sub(r'The [A-Z][a-z]+ \d{4} snapshot combines', f'The {month} snapshot combines', page)
     PAGE.write_bytes(page.encode('utf-8'))
     CSV.write_bytes(to_csv(data).encode('utf-8'))
+    build(data)
 
 
 def params(path):
@@ -181,9 +255,14 @@ def main():
             counts[d['lab']] = counts.get(d['lab'], 0) + 1
         for lab in sorted(counts, key=lambda l: (-counts[l], l)):
             print(counts[lab], lab)
+    elif command == 'build':
+        build(data)
     elif command == 'check':
         if CSV.read_bytes().decode('utf-8') != to_csv(data):
             sys.exit('models.csv does not match index.html')
+        for name, text in extras(data).items():
+            if not (ROOT / name).exists() or (ROOT / name).read_bytes().decode('utf-8') != text:
+                sys.exit(f'{name} is out of date; run "catalog.py build"')
         keys = {(clean(d['lab']), clean(d['name'])) for d in data}
         print(f'OK: {len(data)} entries, {len(data) - len(keys)} possible duplicates')
     else:
