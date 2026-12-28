@@ -72,7 +72,7 @@ Model,Creator,Status,Date,Date type,Context (tokens),Parameters,Weights,Source,N
 "Qwen Audio 3.1 Understanding","Alibaba","Public","2026-12-08","Release or publication","65536","","Closed","https://models.dev/models/alibaba/qwen-audio-3.1-understanding/","","","",""
 "Juice 1","MagicPath","Public","2026-12-04","Release or publication","32000","","Closed","https://models.dev/models/magicpath/juice-1/","","","",""
 "Qwen4 35B-A3B","Alibaba","Public","2026-12-04","Release or publication","1048576","35B","Open","https://models.dev/models/alibaba/qwen4-35b-a3b/","","","",""
-"MiniMax-M4","MiniMax","Public","2026-12-03","Release or publication","1000000","","Closed","https://models.dev/models/minimax/MiniMax-M4/","","73","1458.6","MiniMax-M4"
+"MiniMax-M4","MiniMax","Public","2026-12-03","Release or publication","1000000","2.74T","Closed","https://models.dev/models/minimax/MiniMax-M4/","","73","1458.6","MiniMax-M4"
 "Solar Mini 4.5","Upstage","Public","2026-12-03","Release or publication","524288","","Closed","https://models.dev/models/upstage/solar-mini-4-5/","","","",""
 "VisionPsy2-850M","Tether","Public","2026-12-03","Release or publication","131072","853M","Open","https://models.dev/models/tether/visionpsy2-850m/","","","",""
 "Flint 1.1","Recursive","Public","2026-12-02","Release or publication","262144","40B","Open","https://models.dev/models/recursive/flint-v1.1/","","","",""
